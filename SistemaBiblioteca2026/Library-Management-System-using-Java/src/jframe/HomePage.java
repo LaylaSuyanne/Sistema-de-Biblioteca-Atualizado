@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -45,7 +44,6 @@ public class HomePage extends javax.swing.JFrame {
     // default constructor
     public HomePage() {
         initComponents();
-        Connect();
         showPieChart();
         Book_Load();
         Student_Load();
@@ -69,7 +67,6 @@ public class HomePage extends javax.swing.JFrame {
     // User defined constructor
     public HomePage(int id, String username, String utype) {
         initComponents();
-        Connect();
         showPieChart();
         Book_Load();
         Student_Load();
@@ -88,33 +85,14 @@ public class HomePage extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
     DefaultTableModel d;
-
-    // Database connectivity method
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection(
-    "jdbc:mysql://localhost:3306/library_management_system?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true",
-    "root",
-    ""
-);
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
 
     // Loading book details from the database table
     public void Book_Load() {
         int c;
-        try {
-            pst = con.prepareStatement("select * from book_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from book_details");
+             ResultSet rs = pst.executeQuery()) {
 
             ResultSetMetaData rsd = rs.getMetaData();
             c = rsd.getColumnCount();
@@ -133,16 +111,16 @@ public class HomePage extends javax.swing.JFrame {
                 d.addRow(v2);
             }
         } catch (SQLException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
+            Logger.getLogger(HomePage.class.getName()).log(Level.SEVERE, null, ex);
         }
     }
 
     // Loading student details from the database table
     public void Student_Load() {
         int c;
-        try {
-            pst = con.prepareStatement("select * from student_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from student_details");
+             ResultSet rs = pst.executeQuery()) {
 
             ResultSetMetaData rsd = rs.getMetaData();
             c = rsd.getColumnCount();
@@ -169,9 +147,9 @@ public class HomePage extends javax.swing.JFrame {
     public void countBookDetails() {
 
         int noOfBooksCount = 0;
-        try {
-            pst = con.prepareStatement("select * from book_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from book_details");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 noOfBooksCount++;
 
@@ -188,9 +166,9 @@ public class HomePage extends javax.swing.JFrame {
     public void countStudentDetails() {
 
         int noOfStudentsCount = 0;
-        try {
-            pst = con.prepareStatement("select * from student_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from student_details");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 noOfStudentsCount++;
 
@@ -207,13 +185,14 @@ public class HomePage extends javax.swing.JFrame {
     public void countIssueBookDetails() {
 
         int noOfIssuedBooksCount = 0;
-        try {
-            pst = con.prepareStatement("select * from issue_book_details where status=?");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from issue_book_details where status=?")) {
             pst.setString(1, "pending");
-            rs = pst.executeQuery();
-            while (rs.next()) {
-                noOfIssuedBooksCount++;
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    noOfIssuedBooksCount++;
 
+                }
             }
             lbl_noOfIssuedBooks.setText(Integer.toString(noOfIssuedBooksCount));
 
@@ -229,13 +208,14 @@ public class HomePage extends javax.swing.JFrame {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
         String todayDate = df.format(l);
         int noOfDefaultersCount = 0;
-        try {
-            pst = con.prepareStatement("select * from issue_book_details where due_date<?");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from issue_book_details where due_date<?")) {
             pst.setString(1, todayDate);
-            rs = pst.executeQuery();
-            while (rs.next()) {
-                noOfDefaultersCount++;
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    noOfDefaultersCount++;
 
+                }
             }
             lbl_noOfDefaulters.setText(Integer.toString(noOfDefaultersCount));
 
@@ -251,9 +231,9 @@ public class HomePage extends javax.swing.JFrame {
         //create dataset
         DefaultPieDataset barDataset = new DefaultPieDataset();
 
-        try {
-            pst = con.prepareStatement("select book_name, count(*) as issue_count from issue_book_details group by book_name");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select book_name, count(*) as issue_count from issue_book_details group by book_name");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 barDataset.setValue(rs.getString("book_name"), new Double(rs.getDouble("issue_count")));
 

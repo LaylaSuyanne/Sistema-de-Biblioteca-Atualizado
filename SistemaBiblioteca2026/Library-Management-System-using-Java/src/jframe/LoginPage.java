@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -31,7 +30,6 @@ public class LoginPage extends javax.swing.JFrame {
     // Default constructor
     public LoginPage() {
         initComponents();
-        Connect();
 
         setIconImage();
         txt_username.requestFocus();
@@ -40,22 +38,6 @@ public class LoginPage extends javax.swing.JFrame {
     // Set Icon method
     private void setIconImage() {
         setIconImage(Toolkit.getDefaultToolkit().getImage(getClass().getResource("logo.png")));
-
-    }
-
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
-
-    // Database connectivity
-    public void Connect() {
-
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException | ClassNotFoundException ex) {
-            Logger.getLogger(LoginPage.class.getName()).log(Level.SEVERE, null, ex);
-        }
 
     }
 
@@ -82,35 +64,34 @@ public class LoginPage extends javax.swing.JFrame {
         String name = txt_username.getText();
         String pwd = txt_password.getText();
         String utype = txt_usertype.getSelectedItem().toString();
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from users where username=? and password=? and usertype=?");
+        String sql = "select * from users where username=? and password=? and usertype=?";
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement(sql)) {
             pst.setString(1, name);
             pst.setString(2, pwd);
             pst.setString(3, utype);
-            rs = pst.executeQuery();
+            try (ResultSet rs = pst.executeQuery()) {
+                if (rs.next()) {
+                    User user = new User(
+                            rs.getInt("id"),
+                            rs.getString("username"),
+                            rs.getString("password"),
+                            rs.getString("email"),
+                            rs.getString("contact"),
+                            rs.getString("usertype"));
 
-            if (rs.next()) {
-                User user = new User(
-                        rs.getInt("id"),
-                        rs.getString("username"),
-                        rs.getString("password"),
-                        rs.getString("email"),
-                        rs.getString("contact"),
-                        rs.getString("usertype"));
+                    int id = user.getId();
+                    JOptionPane.showMessageDialog(this, "Login successful!");
+                    new HomePage(id, name, utype).setVisible(true);
+                    this.dispose();
 
-                int id = user.getId();
-                JOptionPane.showMessageDialog(this, "Login successful!");
-                new HomePage(id, name, utype).setVisible(true);
-                this.dispose();
+                } else {
+                    JOptionPane.showMessageDialog(this, "Incorrect username or password");
 
-            } else {
-                JOptionPane.showMessageDialog(this, "Incorrect username or password");
-
+                }
             }
 
-        } catch (SQLException | ClassNotFoundException ex) {
+        } catch (SQLException ex) {
             Logger.getLogger(LoginPage.class.getName()).log(Level.SEVERE, null, ex);
         }
 

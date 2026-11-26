@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -41,7 +40,6 @@ public class ManageBooks extends javax.swing.JFrame {
     // default constructor
     public ManageBooks() {
         initComponents();
-        Connect();
         Book_Load();
         showPieChart();
         setIconImage();
@@ -59,7 +57,6 @@ public class ManageBooks extends javax.swing.JFrame {
     // Parameterized constructor
     public ManageBooks(int id, String username, String utype) {
         initComponents();
-        Connect();
         showPieChart();
         Book_Load();
 
@@ -91,29 +88,14 @@ public class ManageBooks extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
     DefaultTableModel d;
-
-    // Database connectivity
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
 
     // Load book details from the database table
     public void Book_Load() {
         int c;
-        try {
-            pst = con.prepareStatement("select * from book_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from book_details");
+             ResultSet rs = pst.executeQuery()) {
 
             ResultSetMetaData rsd = rs.getMetaData();
             c = rsd.getColumnCount();
@@ -144,52 +126,26 @@ public class ManageBooks extends javax.swing.JFrame {
 
     // Checking duplicate book Id
     public boolean checkDublicateBookid() {
-        boolean isExits = false;
-        try {
-            String id = txt_bookid.getText();
-
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from book_details where book_id=?");
-            pst.setString(1, id);
-
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                isExits = true;
-
-            } else {
-                isExits = false;
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return isExits;
-
+        return bookExistsByColumn("book_id", txt_bookid.getText());
     }
 
-    //Checking duplicate book Name
+    // Checking duplicate book Name
     public boolean checkDublicateBookname() {
-        boolean isExits = false;
-        try {
-            String name = txt_bookname.getText();
+        return bookExistsByColumn("book_name", txt_bookname.getText());
+    }
 
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system", "root", "");
-            pst = con.prepareStatement("select * from book_details where book_name=?");
-            pst.setString(1, name);
-
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                isExits = true;
-
-            } else {
-                isExits = false;
+    private boolean bookExistsByColumn(String column, String value) {
+        String sql = "select 1 from book_details where " + column + "=?";
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setString(1, value);
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (SQLException e) {
+            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, e);
+            return false;
         }
-        return isExits;
-
     }
 
     // Visualization method
@@ -198,10 +154,9 @@ public class ManageBooks extends javax.swing.JFrame {
         //create dataset
         DefaultPieDataset barDataset = new DefaultPieDataset();
 
-        try {
-            pst = con.prepareStatement("select book_name, count(*) as status_count from book_details group by book_name");
-
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select book_name, count(*) as status_count from book_details group by book_name");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 barDataset.setValue(rs.getString("book_name"), new Double(rs.getDouble("status_count")));
 
@@ -758,46 +713,42 @@ public class ManageBooks extends javax.swing.JFrame {
 
     // Insert records into the database
     private void addbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_addbuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            String id = txt_bookid.getText();
-            String name = txt_bookname.getText();
-            String author = txt_authorname.getText();
-            String quantity = txt_quantity.getText();
+        String id = txt_bookid.getText();
+        String name = txt_bookname.getText();
+        String author = txt_authorname.getText();
+        String quantity = txt_quantity.getText();
 
-            Book book = new Book(Integer.parseInt(id), name, author, Integer.parseInt(quantity));
+        Book book = new Book(Integer.parseInt(id), name, author, Integer.parseInt(quantity));
 
-            pst = con.prepareStatement("insert into book_details(book_id,book_name,author,quantity)values(?,?,?,?)");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("insert into book_details(book_id,book_name,author,quantity)values(?,?,?,?)")) {
             pst.setInt(1, book.getBookId());
             pst.setString(2, book.getBookName());
             pst.setString(3, book.getAuthor());
             pst.setInt(4, book.getQuantity());
 
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Book Details added successfully...");
-
-            txt_bookid.setText("");
-            txt_bookname.setText("");
-            txt_authorname.setText("");
-            txt_quantity.setText("");
-            txt_bookid.requestFocus();
-
-            Book_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Book Details added successfully...");
+        clearBookFields();
+        Book_Load();
     }//GEN-LAST:event_addbuttonActionPerformed
 
-    // Clear text method
-    private void clearbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearbuttonActionPerformed
-        // TODO add your handling code here:
+    private void clearBookFields() {
         txt_bookid.setText("");
         txt_bookname.setText("");
         txt_authorname.setText("");
         txt_quantity.setText("");
         txt_bookid.requestFocus();
+    }
+
+    // Clear text method
+    private void clearbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearbuttonActionPerformed
+        clearBookFields();
         addbutton.setEnabled(true);
     }//GEN-LAST:event_clearbuttonActionPerformed
 
@@ -816,72 +767,54 @@ public class ManageBooks extends javax.swing.JFrame {
 
     // Edit Record details
     private void editbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_editbuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            d = (DefaultTableModel) jTable1.getModel();
-            int selectIndex = jTable1.getSelectedRow();
+        d = (DefaultTableModel) jTable1.getModel();
+        int selectIndex = jTable1.getSelectedRow();
 
-            String id = d.getValueAt(selectIndex, 0).toString();
+        String id = d.getValueAt(selectIndex, 0).toString();
+        String name = txt_bookname.getText();
+        String author = txt_authorname.getText();
+        String quantity = txt_quantity.getText();
 
-            //String id = txt_bookid.getText();
-            String name = txt_bookname.getText();
-            String author = txt_authorname.getText();
-            String quantity = txt_quantity.getText();
+        Book book = new Book(Integer.parseInt(id), name, author, Integer.parseInt(quantity));
 
-            Book book = new Book(Integer.parseInt(id), name, author, Integer.parseInt(quantity));
-
-            pst = con.prepareStatement("update book_details set book_id=?,book_name=?,author=?,quantity=? where book_id=?");
-
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("update book_details set book_id=?,book_name=?,author=?,quantity=? where book_id=?")) {
             pst.setInt(1, book.getBookId());
             pst.setString(2, book.getBookName());
             pst.setString(3, book.getAuthor());
             pst.setInt(4, book.getQuantity());
             pst.setInt(5, book.getBookId());
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Book details edited successfully...");
-            addbutton.setEnabled(true);
-
-            txt_bookid.setText("");
-            txt_bookname.setText("");
-            txt_authorname.setText("");
-            txt_quantity.setText("");
-            txt_bookid.requestFocus();
-
-            Book_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Book details edited successfully...");
+        addbutton.setEnabled(true);
+        clearBookFields();
+        Book_Load();
     }//GEN-LAST:event_editbuttonActionPerformed
 
     // Delete recod method
     private void deletebuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_deletebuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            d = (DefaultTableModel) jTable1.getModel();
-            int selectIndex = jTable1.getSelectedRow();
+        d = (DefaultTableModel) jTable1.getModel();
+        int selectIndex = jTable1.getSelectedRow();
+        String id = d.getValueAt(selectIndex, 0).toString();
 
-            String id = d.getValueAt(selectIndex, 0).toString();
-
-            pst = con.prepareStatement("delete from book_details where book_id=?");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("delete from book_details where book_id=?")) {
             pst.setString(1, id);
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Book details deleted successfully...");
-            addbutton.setEnabled(true);
-
-            txt_bookid.setText("");
-            txt_bookname.setText("");
-            txt_authorname.setText("");
-            txt_quantity.setText("");
-            txt_bookid.requestFocus();
-
-            Book_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Book details deleted successfully...");
+        addbutton.setEnabled(true);
+        clearBookFields();
+        Book_Load();
     }//GEN-LAST:event_deletebuttonActionPerformed
 
     private void jLabel15MouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jLabel15MouseClicked

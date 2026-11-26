@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -42,7 +41,6 @@ public class DefaultersList extends javax.swing.JFrame {
     // default constructor
     public DefaultersList() {
         initComponents();
-        Connect();
         Record_Load();
         showPieChart();
         setIconImage();
@@ -61,7 +59,6 @@ public class DefaultersList extends javax.swing.JFrame {
     // User defined constructor
     public DefaultersList(int id, String username, String utype) {
         initComponents();
-        Connect();
         setIconImage();
         Record_Load();
         showPieChart();
@@ -73,22 +70,7 @@ public class DefaultersList extends javax.swing.JFrame {
         jLabel19.setText(utype);
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
     DefaultTableModel d;
-
-    // Database connectivity method
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
 
     // Loading issue book details from the database table
     public void Record_Load() {
@@ -97,31 +79,31 @@ public class DefaultersList extends javax.swing.JFrame {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
         String todayDate = df.format(l);
 
-        try {
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from issue_book_details where due_date<? and status=?")) {
 
-            pst = con.prepareStatement("select * from issue_book_details where due_date<? and status=?");
             pst.setString(1, todayDate);
             pst.setString(2, "pending");
-            rs = pst.executeQuery();
+            try (ResultSet rs = pst.executeQuery()) {
+                ResultSetMetaData rsd = rs.getMetaData();
+                c = rsd.getColumnCount();
 
-            ResultSetMetaData rsd = rs.getMetaData();
-            c = rsd.getColumnCount();
-
-            d = (DefaultTableModel) jTable2.getModel();
-            d.setRowCount(0);
-            while (rs.next()) {
-                Vector v2 = new Vector();
-                for (int i = 1; i <= c; i++) {
-                    v2.add(rs.getString("id"));
-                    v2.add(rs.getString("book_id"));
-                    v2.add(rs.getString("book_name"));
-                    v2.add(rs.getString("student_id"));
-                    v2.add(rs.getString("student_name"));
-                    v2.add(rs.getString("issue_date"));
-                    v2.add(rs.getString("due_date"));
-                    v2.add(rs.getString("status"));
+                d = (DefaultTableModel) jTable2.getModel();
+                d.setRowCount(0);
+                while (rs.next()) {
+                    Vector v2 = new Vector();
+                    for (int i = 1; i <= c; i++) {
+                        v2.add(rs.getString("id"));
+                        v2.add(rs.getString("book_id"));
+                        v2.add(rs.getString("book_name"));
+                        v2.add(rs.getString("student_id"));
+                        v2.add(rs.getString("student_name"));
+                        v2.add(rs.getString("issue_date"));
+                        v2.add(rs.getString("due_date"));
+                        v2.add(rs.getString("status"));
+                    }
+                    d.addRow(v2);
                 }
-                d.addRow(v2);
             }
         } catch (SQLException ex) {
             ex.printStackTrace();
@@ -139,30 +121,30 @@ public class DefaultersList extends javax.swing.JFrame {
     // Search Record method
     public void search() {
         String input = txt_searchinput.getText();
-        try {
-            String sql = "select * from issue_book_details where student_id=?";
-            pst = con.prepareStatement(sql);
+        String sql = "select * from issue_book_details where student_id=?";
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement(sql)) {
             pst.setString(1, input);
 
-            rs = pst.executeQuery();
+            try (ResultSet rs = pst.executeQuery()) {
+                if (rs.next() == false) {
+                    JOptionPane.showMessageDialog(this, "No Records Found!");
+                } else {
+                    while (rs.next()) {
+                        Vector v2 = new Vector();
+                        v2.add(rs.getString("id"));
+                        v2.add(rs.getString("book_id"));
+                        v2.add(rs.getString("book_name"));
+                        v2.add(rs.getString("student_id"));
+                        v2.add(rs.getString("student_name"));
+                        v2.add(rs.getString("issue_date"));
+                        v2.add(rs.getString("due_date"));
+                        v2.add(rs.getString("status"));
+                        d.addRow(v2);
 
-            if (rs.next() == false) {
-                JOptionPane.showMessageDialog(this, "No Records Found!");
-            } else {
-                while (rs.next()) {
-                    Vector v2 = new Vector();
-                    v2.add(rs.getString("id"));
-                    v2.add(rs.getString("book_id"));
-                    v2.add(rs.getString("book_name"));
-                    v2.add(rs.getString("student_id"));
-                    v2.add(rs.getString("student_name"));
-                    v2.add(rs.getString("issue_date"));
-                    v2.add(rs.getString("due_date"));
-                    v2.add(rs.getString("status"));
-                    d.addRow(v2);
+                    }
 
                 }
-
             }
 
         } catch (Exception e) {
@@ -177,9 +159,9 @@ public class DefaultersList extends javax.swing.JFrame {
         //create dataset
         DefaultPieDataset barDataset = new DefaultPieDataset();
 
-        try {
-            pst = con.prepareStatement("select book_name, count(*) as book_count from issue_book_details group by book_name");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select book_name, count(*) as book_count from issue_book_details group by book_name");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 barDataset.setValue(rs.getString("book_name"), new Double(rs.getInt("book_count")));
 

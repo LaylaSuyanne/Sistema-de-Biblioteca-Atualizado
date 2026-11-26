@@ -12,10 +12,6 @@ import java.awt.Toolkit;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.logging.Level;
@@ -28,13 +24,14 @@ import javax.swing.JOptionPane;
  */
 public class IssueBook extends javax.swing.JFrame {
 
+    private final transient LibraryFacade libraryFacade = new LibraryFacade();
+
     /**
      * Creates new form IssueBook
      */
     // default constructor
     public IssueBook() {
         initComponents();
-        Connect();
         setIconImage();
 
     }
@@ -46,7 +43,6 @@ public class IssueBook extends javax.swing.JFrame {
     // Parameterized Constructor
     public IssueBook(int id, String username, String utype) {
         initComponents();
-        Connect();
 
         setIconImage();
         this.id = id;
@@ -74,147 +70,74 @@ public class IssueBook extends javax.swing.JFrame {
 
     }
 
-    // Database connectivity method
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
-
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
-
-    // Loading details from the database table method
+    // Loading details from the database table via LibraryFacade
     public void getBookDetails() {
-        int book_id = Integer.parseInt(txt_bookid.getText());
-
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from book_details where book_id=?");
-            pst.setInt(1, book_id);
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                Book book = new Book(
-                        rs.getInt("book_id"),
-                        rs.getString("book_name"),
-                        rs.getString("author"),
-                        rs.getInt("quantity"));
-
+            int bookId = Integer.parseInt(txt_bookid.getText().trim());
+            Book book = libraryFacade.getBookDetails(bookId);
+            if (book != null) {
                 issue_bookid.setText(Integer.toString(book.getBookId()));
                 issue_bookname.setText(book.getBookName());
                 issue_author.setText(book.getAuthor());
                 issue_quantity.setText(Integer.toString(book.getQuantity()));
                 txt_bookerror.setText("");
-
             } else {
-                txt_bookerror.setText("Book Id not found!");
-                issue_bookid.setText("");
-                issue_bookname.setText("");
-                issue_author.setText("");
-                issue_quantity.setText("");
-
+                clearBookLabels("Book Id not found!");
             }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-
+        } catch (NumberFormatException e) {
+            clearBookLabels("Invalid Book Id!");
+        } catch (SQLException e) {
+            Logger.getLogger(IssueBook.class.getName()).log(Level.SEVERE, null, e);
         }
     }
 
-    // Loading student details from the database table
+    // Loading student details from the database table via LibraryFacade
     public void getStudentDetails() {
-        int student_id = Integer.parseInt(txt_studentid.getText());
-
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from student_details where student_id=?");
-            pst.setInt(1, student_id);
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                Student student = new Student(
-                        rs.getInt("student_id"),
-                        rs.getString("student_name"),
-                        rs.getString("course"),
-                        rs.getString("branch"));
-
+            int studentId = Integer.parseInt(txt_studentid.getText().trim());
+            Student student = libraryFacade.getStudentDetails(studentId);
+            if (student != null) {
                 text_studentid.setText(Integer.toString(student.getStudentId()));
                 text_studentname.setText(student.getStudentName());
                 text_course.setText(student.getCourse());
                 text_branch.setText(student.getBranch());
                 txt_studenterror.setText("");
-
             } else {
-                txt_studenterror.setText("Student Id not found!");
-                text_studentid.setText("");
-                text_studentname.setText("");
-                text_course.setText("");
-                text_branch.setText("");
+                clearStudentLabels("Student Id not found!");
             }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-
-        }
-    }
-
-    // Update book count to the database table
-    public void updateBookCount() {
-        try {
-            int bookId = Integer.parseInt(txt_bookid.getText());
-            pst = con.prepareStatement("update book_details set quantity=quantity-1 where book_id=?");
-            pst.setInt(1, bookId);
-            int rowCount = pst.executeUpdate();
-            if (rowCount > 0) {
-                JOptionPane.showMessageDialog(this, "Book Count updated successfully!");
-                int initialCount = Integer.parseInt(issue_quantity.getText());
-                issue_quantity.setText(Integer.toString(initialCount - 1));
-            } else {
-                JOptionPane.showMessageDialog(this, "Error in updating Book count");
-            }
-
-        } catch (SQLException ex) {
-            Logger.getLogger(IssueBook.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-    }
-
-    // Checking duplicate records
-    public boolean isAlreadyIssued() {
-        boolean isAlreadyIssued = false;
-
-        int bookId = Integer.parseInt(txt_bookid.getText());
-        int studentId = Integer.parseInt(txt_studentid.getText());
-
-        try {
-            Connect();
-            String sql = "select * from issue_book_details where book_id=? and student_id=? and status=?";
-
-            pst = con.prepareStatement(sql);
-            pst.setInt(1, bookId);
-            pst.setInt(2, studentId);
-            pst.setString(3, "pending");
-
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                isAlreadyIssued = true;
-            } else {
-                isAlreadyIssued = false;
-            }
-
+        } catch (NumberFormatException e) {
+            clearStudentLabels("Invalid Student Id!");
         } catch (SQLException e) {
-            e.printStackTrace();
+            Logger.getLogger(IssueBook.class.getName()).log(Level.SEVERE, null, e);
         }
+    }
 
-        return isAlreadyIssued;
+    private void clearBookLabels(String errorMessage) {
+        txt_bookerror.setText(errorMessage);
+        issue_bookid.setText("");
+        issue_bookname.setText("");
+        issue_author.setText("");
+        issue_quantity.setText("");
+    }
 
+    private void clearStudentLabels(String errorMessage) {
+        txt_studenterror.setText(errorMessage);
+        text_studentid.setText("");
+        text_studentname.setText("");
+        text_course.setText("");
+        text_branch.setText("");
+    }
+
+    // Checking duplicate records via LibraryFacade
+    public boolean isAlreadyIssued() {
+        try {
+            int bookId = Integer.parseInt(txt_bookid.getText().trim());
+            int studentId = Integer.parseInt(txt_studentid.getText().trim());
+            return libraryFacade.isAlreadyIssued(bookId, studentId);
+        } catch (NumberFormatException | SQLException e) {
+            Logger.getLogger(IssueBook.class.getName()).log(Level.SEVERE, null, e);
+            return false;
+        }
     }
 
     /**
@@ -690,15 +613,36 @@ public class IssueBook extends javax.swing.JFrame {
 
     private void issuebuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_issuebuttonActionPerformed
         try {
-            // TODO add your handling code here:
+            String bookIdText = txt_bookid.getText().trim();
+            String studentIdText = txt_studentid.getText().trim();
+            if (bookIdText.isEmpty() || studentIdText.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Please enter Book ID and Student ID");
+                return;
+            }
+            if (date_issuedate.getDate() == null || date_duedate.getDate() == null) {
+                JOptionPane.showMessageDialog(this, "Please select Issue Date and Due Date");
+                return;
+            }
+
+            if (issue_bookid.getText().trim().isEmpty()) {
+                getBookDetails();
+            }
+            if (text_studentid.getText().trim().isEmpty()) {
+                getStudentDetails();
+            }
+            if (issue_bookid.getText().trim().isEmpty() || text_studentid.getText().trim().isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Please enter a valid Book ID and Student ID");
+                return;
+            }
 
             if (issue_quantity.getText().equals("0")) {
                 JOptionPane.showMessageDialog(this, "This book is currently unavailable");
             } else {
-                if (isAlreadyIssued() == false) {
-                    int bookId = Integer.parseInt(txt_bookid.getText());
+                int bookId = Integer.parseInt(bookIdText);
+                int studentId = Integer.parseInt(studentIdText);
+
+                if (!libraryFacade.isAlreadyIssued(bookId, studentId)) {
                     String bookName = issue_bookname.getText();
-                    int studentId = Integer.parseInt(txt_studentid.getText());
                     String studentName = text_studentname.getText();
                     SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
                     String issuedate = df.format(date_issuedate.getDate());
@@ -707,23 +651,16 @@ public class IssueBook extends javax.swing.JFrame {
                     IssueBookDetail issueBookDetail = new IssueBookDetail(
                             bookId, bookName, studentId, studentName, issuedate, duedate, "pending");
 
-                    pst = con.prepareStatement("insert into issue_book_details(book_id,book_name,student_id,student_name,issue_date,due_date,status)values(?,?,?,?,?,?,?)");
-                    pst.setInt(1, issueBookDetail.getBookId());
-                    pst.setString(2, issueBookDetail.getBookName());
-                    pst.setInt(3, issueBookDetail.getStudentId());
-                    pst.setString(4, issueBookDetail.getStudentName());
-                    pst.setString(5, issueBookDetail.getIssueDate());
-                    pst.setString(6, issueBookDetail.getDueDate());
-                    pst.setString(7, issueBookDetail.getStatus());
-
-                    pst.executeUpdate();
-                    JOptionPane.showMessageDialog(this, "Book Issued successfully...");
-                    updateBookCount();
-
+                    if (libraryFacade.issueBook(issueBookDetail)) {
+                        JOptionPane.showMessageDialog(this, "Book Issued successfully...");
+                        int initialCount = Integer.parseInt(issue_quantity.getText());
+                        issue_quantity.setText(Integer.toString(initialCount - 1));
+                    } else {
+                        JOptionPane.showMessageDialog(this, "Error in issuing book");
+                    }
                 } else {
                     JOptionPane.showMessageDialog(this, "This student already has this book");
                 }
-
             }
 
             txt_bookid.setText("");
@@ -731,8 +668,11 @@ public class IssueBook extends javax.swing.JFrame {
             date_duedate.setDate(null);
             date_issuedate.setDate(null);
 
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Invalid Book ID or Student ID");
         } catch (SQLException ex) {
             Logger.getLogger(IssueBook.class.getName()).log(Level.SEVERE, null, ex);
+            JOptionPane.showMessageDialog(this, "Database error while issuing book");
         }
 
     }//GEN-LAST:event_issuebuttonActionPerformed

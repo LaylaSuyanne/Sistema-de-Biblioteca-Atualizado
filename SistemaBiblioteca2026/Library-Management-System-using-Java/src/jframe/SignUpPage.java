@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -31,7 +30,6 @@ public class SignUpPage extends javax.swing.JFrame {
     // default constructor
     public SignUpPage() {
         initComponents();
-        Connect();
         setTitle("Signup page");
         setIconImage();
         txt_username.requestFocus();
@@ -44,7 +42,6 @@ public class SignUpPage extends javax.swing.JFrame {
     // Parameterized constructor
     public SignUpPage(int id, String username, String utype) {
         initComponents();
-        Connect();
 
         setTitle("Signup page");
         setIconImage();
@@ -64,35 +61,18 @@ public class SignUpPage extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
-
-    // Database connectivity
-    public void Connect() {
-
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system", "root", "");
-        } catch (SQLException | ClassNotFoundException ex) {
-            Logger.getLogger(SignUpPage.class.getName()).log(Level.SEVERE, null, ex);
-        }
-
-    }
-
     // Adding user details into the database table
     public void insertUserDetails() {
-        try {
-            // TODO add your handling code here:
-            String username = txt_username.getText();
-            String password = txt_password.getText();
-            String email = txt_email.getText();
-            String contact = txt_mobile.getText();
-            String utype = txtutype.getSelectedItem().toString();
+        String username = txt_username.getText();
+        String password = txt_password.getText();
+        String email = txt_email.getText();
+        String contact = txt_mobile.getText();
+        String utype = txtutype.getSelectedItem().toString();
 
-            User user = new User(username, password, email, contact, utype);
+        User user = new User(username, password, email, contact, utype);
 
-            pst = con.prepareStatement("insert into users(username,password,email,contact,usertype)values(?,?,?,?,?)");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("insert into users(username,password,email,contact,usertype)values(?,?,?,?,?)")) {
             pst.setString(1, user.getUsername());
             pst.setString(2, user.getPassword());
             pst.setString(3, user.getEmail());
@@ -155,25 +135,17 @@ public class SignUpPage extends javax.swing.JFrame {
 
     // Checking duplicate user details
     public boolean checkDublicateUser() {
-        boolean isExits = false;
-        try {
-            String name = txt_username.getText();
-
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from users where username=?");
+        String name = txt_username.getText();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select 1 from users where username=?")) {
             pst.setString(1, name);
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                isExits = true;
-
-            } else {
-                isExits = false;
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (SQLException e) {
+            Logger.getLogger(SignUpPage.class.getName()).log(Level.SEVERE, null, e);
+            return false;
         }
-        return isExits;
 
     }
 

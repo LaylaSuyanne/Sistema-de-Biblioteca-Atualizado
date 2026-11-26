@@ -10,12 +10,7 @@ import java.awt.Toolkit;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.text.SimpleDateFormat;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JOptionPane;
@@ -26,13 +21,14 @@ import javax.swing.JOptionPane;
  */
 public class ReturnBook extends javax.swing.JFrame {
 
+    private final transient LibraryFacade libraryFacade = new LibraryFacade();
+
     /**
      * Creates new form IssueBook
      */
     // default constructor
     public ReturnBook() {
         initComponents();
-        Connect();
         setIconImage();
 
     }
@@ -44,7 +40,6 @@ public class ReturnBook extends javax.swing.JFrame {
     // Parameterized constructor
     public ReturnBook(int id, String username, String utype) {
         initComponents();
-        Connect();
 
         setIconImage();
         this.id = id;
@@ -73,46 +68,20 @@ public class ReturnBook extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
-
-    // Database connectivity
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
-
-    // Loading Issued book details
+    // Loading Issued book details via LibraryFacade
     public void getIssueBookDetails() {
-        int bookId = Integer.parseInt(txt_bookid.getText());
-        int studentId = Integer.parseInt(txt_studentid.getText());
+        String bookIdText = txt_bookid.getText().trim();
+        String studentIdText = txt_studentid.getText().trim();
+        if (bookIdText.isEmpty() || studentIdText.isEmpty()) {
+            clearIssueLabels("Please enter Book ID and Student ID!");
+            return;
+        }
 
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system", "root", "");
-            pst = con.prepareStatement("select * from issue_book_details where book_id=? and student_id=? and status=?");
-            pst.setInt(1, bookId);
-            pst.setInt(2, studentId);
-            pst.setString(3, "pending");
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                IssueBookDetail issueBookDetail = new IssueBookDetail(
-                        rs.getInt("id"),
-                        rs.getInt("book_id"),
-                        rs.getString("book_name"),
-                        rs.getInt("student_id"),
-                        rs.getString("student_name"),
-                        rs.getString("issue_date"),
-                        rs.getString("due_date"),
-                        rs.getString("status"));
-
+            int bookId = Integer.parseInt(bookIdText);
+            int studentId = Integer.parseInt(studentIdText);
+            IssueBookDetail issueBookDetail = libraryFacade.getIssueBookDetails(bookId, studentId);
+            if (issueBookDetail != null) {
                 lbl_issueid.setText(Integer.toString(issueBookDetail.getId()));
                 lbl_bookid.setText(Integer.toString(issueBookDetail.getBookId()));
                 lbl_bookname.setText(issueBookDetail.getBookName());
@@ -121,76 +90,43 @@ public class ReturnBook extends javax.swing.JFrame {
                 lbl_issuedate.setText(issueBookDetail.getIssueDate());
                 lbl_duedate.setText(issueBookDetail.getDueDate());
                 txt_bookerror.setText("");
-
             } else {
-                txt_bookerror.setText("No Records Found!");
-                lbl_issueid.setText("");
-                lbl_bookid.setText("");
-                lbl_bookname.setText("");
-                lbl_studentid.setText("");
-                lbl_studentname.setText("");
-                lbl_issuedate.setText("");
-                lbl_duedate.setText("");
-
+                clearIssueLabels("No Records Found!");
             }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-
+        } catch (NumberFormatException e) {
+            clearIssueLabels("Invalid Book ID or Student ID!");
+        } catch (SQLException e) {
+            Logger.getLogger(ReturnBook.class.getName()).log(Level.SEVERE, null, e);
         }
-
     }
 
-    // Return the book
+    private void clearIssueLabels(String errorMessage) {
+        txt_bookerror.setText(errorMessage);
+        lbl_issueid.setText("");
+        lbl_bookid.setText("");
+        lbl_bookname.setText("");
+        lbl_studentid.setText("");
+        lbl_studentname.setText("");
+        lbl_issuedate.setText("");
+        lbl_duedate.setText("");
+    }
+
+    // Return the book via LibraryFacade (updates status and increments quantity)
     public boolean returnBook() {
-        boolean isReturned = false;
-        int bookId = Integer.parseInt(txt_bookid.getText());
-        int studentId = Integer.parseInt(txt_studentid.getText());
-
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system", "root", "");
-            IssueBookDetail issueBookDetail = new IssueBookDetail(
-                    bookId, "", studentId, "", "", "", "returned");
-
-            pst = con.prepareStatement("update issue_book_details set status=? where book_id=? and student_id=? and status=?");
-            pst.setString(1, issueBookDetail.getStatus());
-            pst.setInt(2, issueBookDetail.getBookId());
-            pst.setInt(3, issueBookDetail.getStudentId());
-            pst.setString(4, "pending");
-            int rowcount = pst.executeUpdate();
-            if (rowcount > 0) {
-                isReturned = true;
-            } else {
-                isReturned = false;
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-
+        String bookIdText = txt_bookid.getText().trim();
+        String studentIdText = txt_studentid.getText().trim();
+        if (bookIdText.isEmpty() || studentIdText.isEmpty()) {
+            return false;
         }
 
-        return isReturned;
-    }
-
-    // Update the book count method
-    public void updateBookCount() {
         try {
-            int bookId = Integer.parseInt(txt_bookid.getText());
-            pst = con.prepareStatement("update book_details set quantity=quantity+1 where book_id=?");
-            pst.setInt(1, bookId);
-            int rowCount = pst.executeUpdate();
-            if (rowCount > 0) {
-                JOptionPane.showMessageDialog(this, "Book Count updated successfully!");
-
-            } else {
-                JOptionPane.showMessageDialog(this, "Error in updating Book count");
-            }
-
-        } catch (SQLException ex) {
-            Logger.getLogger(ReturnBook.class.getName()).log(Level.SEVERE, null, ex);
+            int bookId = Integer.parseInt(bookIdText);
+            int studentId = Integer.parseInt(studentIdText);
+            return libraryFacade.returnBook(bookId, studentId);
+        } catch (NumberFormatException | SQLException e) {
+            Logger.getLogger(ReturnBook.class.getName()).log(Level.SEVERE, null, e);
+            return false;
         }
-
     }
 
     /**
@@ -582,17 +518,13 @@ public class ReturnBook extends javax.swing.JFrame {
 
     // clear text method
     private void returnbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_returnbuttonActionPerformed
-        // TODO add your handling code here:
-        if (returnBook() == true) {
+        if (txt_bookid.getText().trim().isEmpty() || txt_studentid.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Please enter Book ID and Student ID!");
+            return;
+        }
+        if (returnBook()) {
             JOptionPane.showMessageDialog(this, "Book Returned Successfully!");
-            updateBookCount();
-            lbl_issueid.setText("");
-            lbl_bookid.setText("");
-            lbl_bookname.setText("");
-            lbl_studentid.setText("");
-            lbl_studentname.setText("");
-            lbl_issuedate.setText("");
-            lbl_duedate.setText("");
+            clearIssueLabels("");
             txt_bookid.setText("");
             txt_studentid.setText("");
         } else {

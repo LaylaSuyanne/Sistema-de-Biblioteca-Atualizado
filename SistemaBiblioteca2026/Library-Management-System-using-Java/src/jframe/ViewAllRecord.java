@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -34,7 +33,6 @@ public class ViewAllRecord extends javax.swing.JFrame {
     // default constructor
     public ViewAllRecord() {
         initComponents();
-        Connect();
         Record_Load();
         setIconImage();
 
@@ -53,7 +51,6 @@ public class ViewAllRecord extends javax.swing.JFrame {
     // Parameterized constructor
     public ViewAllRecord(int id, String username, String utype) {
         initComponents();
-        Connect();
         setIconImage();
         Record_Load();
 
@@ -65,22 +62,7 @@ public class ViewAllRecord extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
     DefaultTableModel d;
-
-    // Database connectivity
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageBooks.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
 
     // Clear records from the table
     public void clearTable() {
@@ -92,9 +74,9 @@ public class ViewAllRecord extends javax.swing.JFrame {
     // Load Issued book details from the database table
     public void Record_Load() {
         int c;
-        try {
-            pst = con.prepareStatement("select * from issue_book_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from issue_book_details");
+             ResultSet rs = pst.executeQuery()) {
 
             ResultSetMetaData rsd = rs.getMetaData();
             c = rsd.getColumnCount();
@@ -127,31 +109,31 @@ public class ViewAllRecord extends javax.swing.JFrame {
         String fromDate = df.format(date_fromdate.getDate());
         String toDate = df.format(date_todate.getDate());
 
-        try {
-            String sql = "select * from issue_book_details where issue_date BETWEEN ? and ?";
-            pst = con.prepareStatement(sql);
+        String sql = "select * from issue_book_details where issue_date BETWEEN ? and ?";
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement(sql)) {
             pst.setString(1, fromDate);
             pst.setString(2, toDate);
 
-            rs = pst.executeQuery();
+            try (ResultSet rs = pst.executeQuery()) {
+                if (rs.next() == false) {
+                    JOptionPane.showMessageDialog(this, "No Records Found!");
+                } else {
+                    while (rs.next()) {
+                        Vector v2 = new Vector();
+                        v2.add(rs.getString("id"));
+                        v2.add(rs.getString("book_id"));
+                        v2.add(rs.getString("book_name"));
+                        v2.add(rs.getString("student_id"));
+                        v2.add(rs.getString("student_name"));
+                        v2.add(rs.getString("issue_date"));
+                        v2.add(rs.getString("due_date"));
+                        v2.add(rs.getString("status"));
+                        d.addRow(v2);
 
-            if (rs.next() == false) {
-                JOptionPane.showMessageDialog(this, "No Records Found!");
-            } else {
-                while (rs.next()) {
-                    Vector v2 = new Vector();
-                    v2.add(rs.getString("id"));
-                    v2.add(rs.getString("book_id"));
-                    v2.add(rs.getString("book_name"));
-                    v2.add(rs.getString("student_id"));
-                    v2.add(rs.getString("student_name"));
-                    v2.add(rs.getString("issue_date"));
-                    v2.add(rs.getString("due_date"));
-                    v2.add(rs.getString("status"));
-                    d.addRow(v2);
+                    }
 
                 }
-
             }
 
         } catch (Exception e) {

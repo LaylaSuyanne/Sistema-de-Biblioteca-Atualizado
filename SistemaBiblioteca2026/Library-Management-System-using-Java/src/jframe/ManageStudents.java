@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -41,7 +40,6 @@ public class ManageStudents extends javax.swing.JFrame {
     // default constructor
     public ManageStudents() {
         initComponents();
-        Connect();
         Student_Load();
         showPieChart();
         setIconImage();
@@ -60,7 +58,6 @@ public class ManageStudents extends javax.swing.JFrame {
     // Parameterized constructor
     public ManageStudents(int id, String username, String utype) {
         initComponents();
-        Connect();
         showPieChart();
 
         Student_Load();
@@ -94,29 +91,14 @@ public class ManageStudents extends javax.swing.JFrame {
 
     }
 
-    Connection con;
-    PreparedStatement pst;
-    ResultSet rs;
     DefaultTableModel d;
-
-    // Database connectivity
-    public void Connect() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-        } catch (SQLException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        } catch (ClassNotFoundException ex) {
-            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }
 
     // Load Student details from the database table
     public void Student_Load() {
         int c;
-        try {
-            pst = con.prepareStatement("select * from student_details");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select * from student_details");
+             ResultSet rs = pst.executeQuery()) {
 
             ResultSetMetaData rsd = rs.getMetaData();
             c = rsd.getColumnCount();
@@ -147,27 +129,17 @@ public class ManageStudents extends javax.swing.JFrame {
 
     // Checking duplicate student Records
     public boolean checkDublicateStudent() {
-        boolean isExits = false;
-        try {
-            String id = txt_studentid.getText();
-
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            con = DriverManager.getConnection("jdbc:mysql://localhost/library_management_system?serverTimezone=America/Sao_Paulo&useSSL=false", "root", "");
-            pst = con.prepareStatement("select * from student_details where student_id=?");
+        String id = txt_studentid.getText();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select 1 from student_details where student_id=?")) {
             pst.setString(1, id);
-
-            rs = pst.executeQuery();
-            if (rs.next()) {
-                isExits = true;
-
-            } else {
-                isExits = false;
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (SQLException e) {
+            Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, e);
+            return false;
         }
-        return isExits;
-
     }
 
     // Visualization method
@@ -176,9 +148,9 @@ public class ManageStudents extends javax.swing.JFrame {
         //create dataset
         DefaultPieDataset barDataset = new DefaultPieDataset();
 
-        try {
-            pst = con.prepareStatement("select course, count(*) as student_count from student_details group by course");
-            rs = pst.executeQuery();
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("select course, count(*) as student_count from student_details group by course");
+             ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 barDataset.setValue(rs.getString("course"), new Double(rs.getString("student_count")));
 
@@ -685,46 +657,42 @@ public class ManageStudents extends javax.swing.JFrame {
 
     // Insert records into the database
     private void addbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_addbuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            String id = txt_studentid.getText();
-            String name = txt_studentname.getText();
-            String course = txt_course.getSelectedItem().toString();
-            String branch = txt_branch.getSelectedItem().toString();
+        String id = txt_studentid.getText();
+        String name = txt_studentname.getText();
+        String course = txt_course.getSelectedItem().toString();
+        String branch = txt_branch.getSelectedItem().toString();
 
-            Student student = new Student(Integer.parseInt(id), name, course, branch);
+        Student student = new Student(Integer.parseInt(id), name, course, branch);
 
-            pst = con.prepareStatement("insert into student_details(student_id,student_name,course,branch)values(?,?,?,?)");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("insert into student_details(student_id,student_name,course,branch)values(?,?,?,?)")) {
             pst.setInt(1, student.getStudentId());
             pst.setString(2, student.getStudentName());
             pst.setString(3, student.getCourse());
             pst.setString(4, student.getBranch());
 
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Student Details added successfully...");
-
-            txt_studentid.setText("");
-            txt_studentname.setText("");
-            txt_course.setSelectedIndex(0);
-            txt_branch.setSelectedIndex(0);
-            txt_studentid.requestFocus();
-
-            Student_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Student Details added successfully...");
+        clearStudentFields();
+        Student_Load();
     }//GEN-LAST:event_addbuttonActionPerformed
 
-    // Clear text method
-    private void clearbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearbuttonActionPerformed
-        // TODO add your handling code here:
+    private void clearStudentFields() {
         txt_studentid.setText("");
         txt_studentname.setText("");
         txt_course.setSelectedIndex(0);
         txt_branch.setSelectedIndex(0);
         txt_studentid.requestFocus();
+    }
+
+    // Clear text method
+    private void clearbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_clearbuttonActionPerformed
+        clearStudentFields();
         addbutton.setEnabled(true);
     }//GEN-LAST:event_clearbuttonActionPerformed
 
@@ -743,72 +711,54 @@ public class ManageStudents extends javax.swing.JFrame {
 
     // Edit Record details
     private void editbuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_editbuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            d = (DefaultTableModel) jTable1.getModel();
-            int selectIndex = jTable1.getSelectedRow();
+        d = (DefaultTableModel) jTable1.getModel();
+        int selectIndex = jTable1.getSelectedRow();
 
-            String id = d.getValueAt(selectIndex, 0).toString();
+        String id = d.getValueAt(selectIndex, 0).toString();
+        String name = txt_studentname.getText();
+        String course = txt_course.getSelectedItem().toString();
+        String branch = txt_branch.getSelectedItem().toString();
 
-            //String id = txt_bookid.getText();
-            String name = txt_studentname.getText();
-            String course = txt_course.getSelectedItem().toString();
-            String branch = txt_branch.getSelectedItem().toString();
+        Student student = new Student(Integer.parseInt(id), name, course, branch);
 
-            Student student = new Student(Integer.parseInt(id), name, course, branch);
-
-            pst = con.prepareStatement("update student_details set student_id=?,student_name=?,course=?,branch=? where student_id=?");
-
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("update student_details set student_id=?,student_name=?,course=?,branch=? where student_id=?")) {
             pst.setInt(1, student.getStudentId());
             pst.setString(2, student.getStudentName());
             pst.setString(3, student.getCourse());
             pst.setString(4, student.getBranch());
             pst.setInt(5, student.getStudentId());
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Student details edited successfully...");
-            addbutton.setEnabled(true);
-
-            txt_studentid.setText("");
-            txt_studentname.setText("");
-            txt_course.setSelectedIndex(0);
-            txt_branch.setSelectedIndex(0);
-            txt_studentid.requestFocus();
-
-            Student_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Student details edited successfully...");
+        addbutton.setEnabled(true);
+        clearStudentFields();
+        Student_Load();
     }//GEN-LAST:event_editbuttonActionPerformed
 
     // Delete recod method
     private void deletebuttonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_deletebuttonActionPerformed
-        // TODO add your handling code here:
-        try {
-            // TODO add your handling code here:
-            d = (DefaultTableModel) jTable1.getModel();
-            int selectIndex = jTable1.getSelectedRow();
+        d = (DefaultTableModel) jTable1.getModel();
+        int selectIndex = jTable1.getSelectedRow();
+        String id = d.getValueAt(selectIndex, 0).toString();
 
-            String id = d.getValueAt(selectIndex, 0).toString();
-
-            pst = con.prepareStatement("delete from student_details where student_id=?");
+        try (Connection con = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement pst = con.prepareStatement("delete from student_details where student_id=?")) {
             pst.setString(1, id);
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Student details deleted successfully...");
-            addbutton.setEnabled(true);
-
-            txt_studentid.setText("");
-            txt_studentname.setText("");
-            txt_course.setSelectedIndex(0);
-            txt_branch.setSelectedIndex(0);
-            txt_studentid.requestFocus();
-
-            Student_Load();
-
         } catch (SQLException ex) {
             Logger.getLogger(ManageStudents.class.getName()).log(Level.SEVERE, null, ex);
+            return;
         }
+
+        JOptionPane.showMessageDialog(this, "Student details deleted successfully...");
+        addbutton.setEnabled(true);
+        clearStudentFields();
+        Student_Load();
     }//GEN-LAST:event_deletebuttonActionPerformed
 
     private void jLabel15MouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jLabel15MouseClicked
